@@ -259,6 +259,13 @@ hr{border:none;border-top:1px solid var(--border);margin:1.25rem 0;}
 .cspage.pkm .csside{font-size:15px;}
 .cspage.pkm .cstabs{gap:4px;} .cspage.pkm .csnw{min-width:auto;}
 .cspage.pkm .csn,.cspage.pkm .csn tr.top td{border-width:1px;}
+.recf .frow{margin-bottom:.6rem;}
+.rectimes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.35rem .75rem;margin:.4rem 0 .8rem;}
+.rectimes label{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.75rem;margin:0;}
+.rectimes input{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
+.recms{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.45rem .9rem;margin:.4rem 0 .8rem;font-size:.78rem;}
+.recms label{margin:0;} .recms input[type=date]{width:auto;padding:.2rem .35rem;}
+.reccall{color:var(--gold);text-decoration:none;white-space:nowrap;font-family:var(--fm);}
 .rtime{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
 .pocket{width:1027px;height:786px;display:flex;align-items:center;justify-content:center;background:#fff;}
 .pk{display:flex;}
@@ -375,6 +382,7 @@ hr{border:none;border-top:1px solid var(--border);margin:1.25rem 0;}
   <div class="tab" onclick="switchTab('times',this)">07 · Times Upload</div>
   <div class="tab" onclick="switchTab('tags',this)">08 · Tags</div>
   <div class="tab" onclick="switchTab('lessons',this)">09 · Lessons</div>
+  <div class="tab" onclick="switchTab('recruits',this)">10 · Recruits</div>
 </div>
 <script>(function(){var t=document.querySelector('.topfix');if(!t||!window.ResizeObserver)return;
 new ResizeObserver(function(){document.documentElement.style.setProperty('--tfh',t.offsetHeight+'px');}).observe(t);})();</script>
@@ -654,6 +662,24 @@ new ResizeObserver(function(){document.documentElement.style.setProperty('--tfh'
 <div id="tab-lessons" class="tp content">
   <div class="sec-hdr"><h3>Private Lessons</h3></div>
   <div id="lsBody"></div>
+</div>
+
+<div id="tab-recruits" class="tp content">
+  <div class="sec-hdr">
+    <h3>Recruits</h3>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+      <div class="fbar" style="margin:0" id="recGenderBar"></div>
+      <label class="check-item" style="margin:0;font-size:.78rem"><input type="checkbox" id="recShowAll" onchange="renderRecruits()"> Show committed &amp; off board</label>
+      <button class="btn bsm bprimary" onclick="recOpen(null)">+ Add recruit</button>
+    </div>
+  </div>
+  <p style="font-size:.78rem;color:var(--text-dim);margin:-.25rem 0 .75rem">4-star recruits from Teamworks. Tick milestones in any order. <b>Committed</b> adds them to the Roster as incoming with their times; <b>Magnet</b> makes or updates their board tag. Calls from here aren't logged in Teamworks.</p>
+  <div id="recStatus"></div>
+  <div class="card" id="recForm" style="display:none"></div>
+  <div class="card"><div style="overflow-x:auto"><table class="tbl">
+    <thead><tr><th>Name</th><th>HS</th><th>Hometown</th><th>Cell</th><th>LL pre-read</th><th>LL ✓</th><th>Visited</th><th>Docs</th><th>Applied</th><th>Best times</th><th>Notes</th><th></th></tr></thead>
+    <tbody id="recList"></tbody>
+  </table></div></div>
 </div>
 
 <div id="tab-tags" class="tp content">
@@ -972,6 +998,7 @@ function switchTab(id, el) {
   if (id==='toptimes') renderTopTimes();
   if (id==='standards') renderStandards();
   if (id==='tags') renderTags();
+  if (id==='recruits') renderRecruits();
   if (id==='lessons') renderLessons();
   if (id==='lineup') renderLineup();
   if (id==='times') ctRenderUploadInfo();
@@ -5310,6 +5337,144 @@ function printTags() {
 }
 window.addEventListener('afterprint', () => document.body.classList.remove('ptags'));
 
+// ── RECRUITS (4-star recruits from Teamworks, until they commit) ─────────────────────────
+// R.recruits: { id, first, last, gender, diver, hs (HS class year), town, club, cell, notes,
+//   times: { ev: { lbt } }, ms: { llSub (date), llOk, visited (date), docs, applied (date), round, off },
+//   committed (date), sid (roster id once committed) }
+// Milestones are independent; committing adds them to the Roster as incoming (grad year = HS class + 4).
+// Calls placed from here aren't logged in Teamworks.
+let _rec = { g: 'all', edit: null };
+function recsArr() { if (!Array.isArray(R.recruits)) R.recruits = []; return R.recruits; }
+const recName = r => `${r.first || ''} ${r.last || ''}`.trim();
+const recEvents = r => r.diver ? ['1m Springboard', '3m Springboard'] : SC_EVENTS.filter(e => e !== '1000 FS');
+function recPhone(raw) {
+  const d = String(raw || '').replace(/\D/g, ''), n = d.length === 11 && d[0] === '1' ? d.slice(1) : d;
+  return { tel: n.length === 10 ? '+1' + n : d, show: n.length === 10 ? `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}` : String(raw || '') };
+}
+function recTime(ev, raw) {   // '' → null; not a time → false; otherwise normalized (23.4 → 23.40)
+  raw = String(raw || '').trim(); if (!raw) return null;
+  if (isDive(ev)) { const n = parseFloat(raw); return n > 0 ? n.toFixed(2) : false; }
+  const sec = timeToSec(raw);
+  return sec > 0 && /^(\d{1,2}:)?\d{1,2}(\.\d{1,2})?$/.test(raw) ? secToTime(sec) : false;
+}
+function recMsg(html, type) { document.getElementById('recStatus').innerHTML = html ? `<div class="st ${type || 'stok'}">${html}</div>` : ''; }
+function renderRecruits() {
+  const bar = document.getElementById('recGenderBar'); if (!bar) return;
+  bar.innerHTML = [['all', 'All'], ['W', 'Women'], ['M', 'Men']].map(([v, l]) => `<div class="fpill ${_rec.g === v ? 'act' : ''}" onclick="_rec.g='${v}';renderRecruits()">${l}</div>`).join('');
+  const all = document.getElementById('recShowAll').checked;
+  const list = recsArr().map((r, i) => ({ r, i })).filter(({ r }) => (_rec.g === 'all' || r.gender === _rec.g) && (all || (!r.committed && !(r.ms || {}).off)))
+    .sort((a, b) => (a.r.gender || '').localeCompare(b.r.gender || '') || (a.r.last || '').localeCompare(b.r.last || '') || (a.r.first || '').localeCompare(b.r.first || ''));
+  const ck = (i, k, on) => `<input type="checkbox" style="width:auto" ${on ? 'checked' : ''} onchange="recToggle(${i},'${k}',this.checked)">`;
+  const best = r => Object.entries(r.times || {}).filter(([, t]) => t && t.lbt).sort((a, b) => EVENTS_IND.indexOf(a[0]) - EVENTS_IND.indexOf(b[0]))
+    .slice(0, 4).map(([ev, t]) => `<span style="white-space:nowrap">${esc(ev)} <b class="ttime">${esc(t.lbt)}</b></span>`).join(' · ');
+  document.getElementById('recList').innerHTML = list.length ? list.map(({ r, i }) => { const m = r.ms || {}, ph = recPhone(r.cell);
+    return `<tr${r.committed || m.off ? ' style="opacity:.55"' : ''}>
+      <td style="white-space:nowrap"><b>${esc(recName(r))}</b>${r.diver ? ' (D)' : ''} <span class="badge ${r.gender === 'W' ? 'bfr' : 'bbk'}">${r.gender === 'W' ? 'W' : 'M'}</span>${r.committed ? ' <span class="badge by1">COMMITTED</span>' : m.off ? ' <span class="badge">OFF BOARD</span>' : ''}</td>
+      <td>${esc(r.hs || '')}</td><td style="font-size:.78rem">${esc(r.town || '')}</td>
+      <td>${r.cell ? `<a class="reccall" href="tel:${esc(ph.tel)}">&#9742; ${esc(ph.show)}</a>` : ''}</td>
+      <td style="font-variant-numeric:tabular-nums">${m.llSub ? fmtShort(m.llSub) : ''}</td><td>${ck(i, 'llOk', m.llOk)}</td>
+      <td style="font-variant-numeric:tabular-nums">${m.visited ? fmtShort(m.visited) : ''}</td><td>${ck(i, 'docs', m.docs)}</td>
+      <td style="font-variant-numeric:tabular-nums;white-space:nowrap">${m.applied ? fmtShort(m.applied) : ''}${m.round ? ' ' + esc(m.round) : ''}</td>
+      <td style="font-size:.74rem">${best(r)}</td>
+      <td style="max-width:200px;font-size:.74rem;color:var(--text-dim);white-space:pre-wrap">${esc((r.notes || '').split('\n')[0])}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn bsm" onclick="recOpen(${i})">Edit</button> <button class="btn bsm" onclick="recMagnet(${i})" title="Make or update their board tag">Magnet</button>${r.committed ? '' : ` <button class="btn bsm" onclick="recCommit(${i},this)" title="Add to the Roster as incoming">Committed</button>`}</td></tr>`; }).join('')
+    : `<tr><td colspan="12" style="color:var(--text-dim)">${recsArr().length ? 'No recruits match.' : 'No recruits yet. Add your 4-star recruits from Teamworks.'}</td></tr>`;
+}
+function recToggle(i, k, on) { const r = recsArr()[i]; if (!r) return; r.ms = r.ms || {}; r.ms[k] = on; recSyncTag(r); save(); renderRecruits(); }
+function recTimeBox(ev, val) { return `<label>${esc(ev)} <span><input type="text" data-ev="${esc(ev)}" value="${esc(val || '')}" placeholder="—" title="Best time (e.g. 1:48.09 or 23.45)"></span></label>`; }
+function recOpen(i) {
+  const r = i == null ? { gender: _rec.g === 'M' ? 'M' : 'W', hs: String(seasonEndYear() + 1), times: {}, ms: {} } : recsArr()[i];
+  if (!r) return;
+  _rec.edit = i;
+  const m = r.ms || {}, v = x => esc(x == null ? '' : x);
+  const f = document.getElementById('recForm');
+  f.innerHTML = `<div class="ct">${i == null ? 'New recruit' : 'Edit ' + esc(recName(r))}</div><div class="recf">
+    <div class="frow f3"><div><label>First</label><input id="rcFirst" value="${v(r.first)}"></div><div><label>Last</label><input id="rcLast" value="${v(r.last)}"></div>
+      <div><label>Gender</label><select id="rcGender"><option value="W" ${r.gender !== 'M' ? 'selected' : ''}>Women</option><option value="M" ${r.gender === 'M' ? 'selected' : ''}>Men</option></select></div></div>
+    <div class="frow f3"><div><label>HS class</label><input id="rcHs" inputmode="numeric" value="${v(r.hs)}" placeholder="2027"></div><div><label>Hometown</label><input id="rcTown" value="${v(r.town)}" placeholder="City, ST"></div><div><label>Club</label><input id="rcClub" value="${v(r.club)}"></div></div>
+    <div class="frow f3"><div><label>Cell</label><input id="rcCell" type="tel" value="${v(r.cell)}" placeholder="(404) 555-0123"></div><div><label>&nbsp;</label><label class="check-item" style="margin:0"><input type="checkbox" id="rcDiver" ${r.diver ? 'checked' : ''} onchange="recDiverSwap()"> Diver</label></div><div></div></div>
+    <div class="ct" style="margin-top:.4rem">Milestones (any order)</div>
+    <div class="recms">
+      <label>LL pre-read submitted <input type="date" id="rcLlSub" value="${v(m.llSub)}"></label>
+      <label class="check-item"><input type="checkbox" id="rcLlOk" ${m.llOk ? 'checked' : ''}> LL approved</label>
+      <label>Visited <input type="date" id="rcVisited" value="${v(m.visited)}"></label>
+      <label class="check-item"><input type="checkbox" id="rcDocs" ${m.docs ? 'checked' : ''}> Documents</label>
+      <label>Applied <input type="date" id="rcApplied" value="${v(m.applied)}"> <select id="rcRound" style="width:auto;padding:.2rem"><option value=""></option>${['ED1', 'ED2', 'RD'].map(x => `<option ${m.round === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label class="check-item"><input type="checkbox" id="rcOff" ${m.off ? 'checked' : ''}> Off board</label>
+    </div>
+    <div class="ct">Best times</div>
+    <div class="rectimes" id="rcTimes">${recEvents(r).map(ev => recTimeBox(ev, ((r.times || {})[ev] || {}).lbt)).join('')}</div>
+    <div class="frow"><div><label>Notes</label><textarea id="rcNotes" rows="2">${v(r.notes)}</textarea></div></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button class="btn bprimary" onclick="recSave()">${i == null ? 'Add recruit' : 'Save'}</button><button class="btn" onclick="recClose()">Cancel</button>
+      ${i == null ? '' : `<button class="btn bdanger" style="margin-left:auto" onclick="recDelete(${i},this)">Delete</button>`}
+    </div></div>`;
+  f.style.display = 'block'; recMsg('');
+  f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function recDiverSwap() {   // switch the time boxes between swim events and boards, keeping anything typed
+  const diver = document.getElementById('rcDiver').checked, box = document.getElementById('rcTimes');
+  const kept = {}; box.querySelectorAll('input').forEach(x => { if (x.value.trim()) kept[x.dataset.ev] = x.value.trim(); });
+  box.innerHTML = recEvents({ diver }).map(ev => recTimeBox(ev, kept[ev])).join('');
+}
+function recClose() { _rec.edit = null; const f = document.getElementById('recForm'); f.style.display = 'none'; f.innerHTML = ''; }
+function recSave() {
+  const g = id => document.getElementById(id), first = g('rcFirst').value.trim(), last = g('rcLast').value.trim();
+  if (!first || !last) { recMsg('First and last name are required.', 'sterr'); return; }
+  const times = {}; let bad = '';
+  g('rcTimes').querySelectorAll('input').forEach(x => {
+    const val = recTime(x.dataset.ev, x.value);
+    x.style.outline = val === false ? '1px solid var(--red)' : '';
+    if (val === false) bad = bad || x.dataset.ev; else if (val) times[x.dataset.ev] = { lbt: val };
+  });
+  if (bad) { recMsg(`Check the ${esc(bad)} time. Use a time like 1:48.09 or 23.45.`, 'sterr'); return; }
+  const old = _rec.edit == null ? null : recsArr()[_rec.edit];
+  const r = Object.assign(old || { id: 'rc_' + Date.now().toString(36) }, {
+    first, last, gender: g('rcGender').value, diver: g('rcDiver').checked, hs: g('rcHs').value.trim(), town: g('rcTown').value.trim(),
+    club: g('rcClub').value.trim(), cell: g('rcCell').value.trim(), notes: g('rcNotes').value.trim(), times,
+    ms: { llSub: g('rcLlSub').value, llOk: g('rcLlOk').checked, visited: g('rcVisited').value, docs: g('rcDocs').checked,
+          applied: g('rcApplied').value, round: g('rcRound').value, off: g('rcOff').checked } });
+  if (!old) recsArr().push(r);
+  recSyncTag(r); save(); recClose(); renderRecruits();
+  recMsg(`${old ? 'Saved' : 'Added'} ${esc(recName(r))}.`);
+}
+function recDelete(i, btn) {
+  if (!btn.dataset.armed) { btn.dataset.armed = 1; btn.textContent = 'Confirm delete'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Delete'; } }, 3000); return; }
+  const r = recsArr()[i]; if (!r) return;
+  recsArr().splice(i, 1); save(); recClose(); renderRecruits();
+  recMsg(`Deleted ${esc(recName(r))}. Their magnet and roster entry, if they had one, are kept.`, 'stinfo');
+}
+// A magnet made from a recruit stays in step with their name, hometown, class and milestones (its note is the Tags tab's)
+function recSyncTag(r) {
+  const t = tagsArr().find(x => x.recId === r.id); if (!t) return false;
+  const m = r.ms || {};
+  Object.assign(t, { name: recName(r), town: r.town || '', yr: r.hs || '', diver: !!r.diver, llDate: m.llSub || '', llOk: !!m.llOk, docs: !!m.docs, visited: !!m.visited });
+  delete t.ll; return true;
+}
+function recMagnet(i) {
+  const r = recsArr()[i]; if (!r) return;
+  const had = recSyncTag(r);
+  if (!had) { tagsArr().push({ recId: r.id, sel: true, notes: '', noteTag: false }); recSyncTag(r); }
+  save();
+  recMsg(`${esc(recName(r))}'s magnet is ${had ? 'updated' : 'on the Tags tab, selected for printing'}.`);
+}
+function recCommit(i, btn) {
+  const r = recsArr()[i]; if (!r) return;
+  if (!btn.dataset.armed) { btn.dataset.armed = 1; btn.textContent = 'Add to roster?'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Committed'; } }, 3000); return; }
+  const hs = parseInt(r.hs, 10);
+  let sid = r.sid && R.swimmers[r.sid] ? r.sid : null;
+  if (!sid) {
+    sid = 's_' + Date.now();
+    const times = {}; Object.entries(r.times || {}).forEach(([ev, t]) => { if (t && t.lbt) times[ev] = { sbt: null, lbt: t.lbt, history: [] }; });
+    R.swimmers[sid] = { id: sid, first: r.first, last: r.last, gender: r.gender, gradYear: hs ? hs + 4 : seasonEndYear() + 4, gs: false, archived: false,
+      specialty: r.diver ? 'Diving' : '', swimcloud: '', swimcloudId: '', events: Object.keys(times), times };
+  }
+  r.sid = sid; r.committed = new Date().toISOString().slice(0, 10);
+  const t = tagsArr().find(x => x.recId === r.id); if (t) t.sid = sid;
+  save(); renderRecruits(); renderRoster(); populateManualDropdowns();
+  recMsg(`${esc(recName(r))} is on the Roster as incoming (class of ${R.swimmers[sid].gradYear}), with their times.`);
+}
+
 // ── RENDER ALL ─────────────────────────────────────────────────────────────
 function renderAll() {
   if (ensureState()) save();   // grad years filled in from old class labels
@@ -5319,6 +5484,8 @@ function renderAll() {
   renderColPicker();
   updateMeta();
   if (document.getElementById('tab-toptimes').classList.contains('act')) renderTopTimes();
+  const rt = document.getElementById('tab-recruits');
+  if (rt && rt.classList.contains('act') && !document.getElementById('recForm').innerHTML) renderRecruits();
   // lineup: pick up changes saved from another computer, but never while someone is typing in it
   const lu = document.getElementById('tab-lineup');
   if (lu && lu.classList.contains('act') && !(document.activeElement && lu.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName))) renderLineup();
