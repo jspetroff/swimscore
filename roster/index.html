@@ -259,6 +259,7 @@ hr{border:none;border-top:1px solid var(--border);margin:1.25rem 0;}
 .cspage.pkm .csside{font-size:15px;}
 .cspage.pkm .cstabs{gap:4px;} .cspage.pkm .csnw{min-width:auto;}
 .cspage.pkm .csn,.cspage.pkm .csn tr.top td{border-width:1px;}
+.rtime{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
 .pocket{width:1027px;height:786px;display:flex;align-items:center;justify-content:center;background:#fff;}
 .pk{display:flex;}
 .pkpanel{width:432px;height:760px;overflow:hidden;position:relative;}
@@ -1197,22 +1198,27 @@ function openDetail(id) {
   const evs = [...new Set([...base, ...Object.keys(times).filter(e => EVENTS_IND.includes(e))])]
     .sort((a, b) => (stars.includes(b) - stars.includes(a)) || (EVENTS_IND.indexOf(a) - EVENTS_IND.indexOf(b)));
   const day = (m, ev) => { const d = champDay(m, s.gender, ev); return d ? 'D' + d : '—'; };
-  let h = `<div style="font-size:.7rem;color:var(--text-dim);margin-bottom:.35rem">Tap ☆ to mark possible championship events. Days are from the 2026 UAA and NCAA schedules.</div>
+  // Recruits (incoming class): their times are typed in here, so SBT and LBT are editable boxes
+  const editable = classOf(s) === 'INC';
+  const cell = (ev, k, v, cls) => editable
+    ? `<td class="ttime ${cls}"><input type="text" class="rtime" value="${esc(v || '')}" placeholder="—" onchange="setRecruitTime('${esc(ev)}','${k}',this)" title="Type a time (e.g. 1:48.09 or 23.45); clear to remove"></td>`
+    : `<td class="ttime ${cls}">${v || '—'}</td>`;
+  let h = `<div style="font-size:.7rem;color:var(--text-dim);margin-bottom:.35rem">Tap ☆ to mark possible championship events. Days are from the 2026 UAA and NCAA schedules.${classOf(s) === 'INC' ? ' <b style="color:var(--gold)">Recruit: type or change SBT and LBT right in the table (clear a box to remove the time).</b>' : ''}</div>
     <table class="tbl"><thead><tr><th style="width:1.5rem"></th><th>Event</th><th>SBT</th><th>LBT</th><th>UAA</th><th>NCAA</th><th>Swims</th></tr></thead><tbody>`;
   evs.forEach(ev => {
     const t = times[ev] || {}, on = stars.includes(ev), n = (t.history || []).length;
     h += `<tr${on ? ' style="background:rgba(212,175,55,.08)"' : ''}>
       <td><button onclick="toggleChampStar('${esc(ev)}')" title="${on ? 'Unstar' : 'Star as a possible championship event'}" style="background:none;border:none;cursor:pointer;font-size:1rem;line-height:1;padding:0;color:${on ? 'var(--gold)' : 'var(--text-dim)'}">${on ? '★' : '☆'}</button></td>
       <td${on ? ' style="font-weight:600"' : ''}>${esc(ev)}</td>
-      <td class="ttime sb">${t.sbt || '—'}</td>
-      <td class="ttime lb">${t.lbt || '—'}</td>
+      ${cell(ev, 'sbt', t.sbt, 'sb')}
+      ${cell(ev, 'lbt', t.lbt, 'lb')}
       <td class="ttime">${day('UAA', ev)}</td>
       <td class="ttime">${day('NCAA', ev)}</td>
       <td style="font-size:.72rem;color:var(--text-dim)">${n || ''}</td></tr>`;
   });
   h += '</tbody></table>';
   if (!Object.keys(times).length) {
-    h += '<div style="color:var(--text-dim);font-size:.82rem;padding:1rem 0">No times logged yet. Upload results or add manually.</div>';
+    h += editable ? '' : '<div style="color:var(--text-dim);font-size:.82rem;padding:1rem 0">No times logged yet. Upload results or add manually.</div>';
     document.getElementById('detailTimes').innerHTML = h;
   } else {
     // Meet history
@@ -1237,6 +1243,27 @@ function openDetail(id) {
 }
 
 function closeDetailModal() { document.getElementById('detailModal').classList.remove('open'); }
+
+// A recruit's time typed into their card: '' clears it; swims are normalized (23.4 → 23.40, 1:48.1 → 1:48.10)
+function setRecruitTime(ev, k, input) {
+  const s = R.swimmers[_currentDetailId]; if (!s) return;
+  const raw = input.value.trim();
+  let val = null;
+  if (raw) {
+    if (isDive(ev)) { const n = parseFloat(raw); if (!(n > 0)) { input.style.outline = '1px solid var(--red)'; input.title = 'Enter a dive score, e.g. 245.30'; return; } val = n.toFixed(2); }
+    else { const sec = timeToSec(raw); if (!(sec > 0) || !/^(\d{1,2}:)?\d{1,2}(\.\d{1,2})?$/.test(raw)) { input.style.outline = '1px solid var(--red)'; input.title = 'Use a time like 1:48.09 or 23.45'; return; } val = secToTime(sec); }
+  }
+  s.times = s.times || {};
+  const t = s.times[ev] = s.times[ev] || { sbt: null, lbt: null, history: [] };
+  t[k] = val;
+  // a lifetime best can't be slower than the season best
+  if (val && k === 'sbt' && !isDive(ev) && (!t.lbt || timeToSec(val) < timeToSec(t.lbt))) t.lbt = val;
+  if (val && k === 'sbt' && isDive(ev) && (!t.lbt || parseFloat(val) > parseFloat(t.lbt))) t.lbt = val;
+  if (!t.sbt && !t.lbt && !(t.history || []).length) delete s.times[ev];
+  save();
+  openDetail(s.id);
+  renderRoster();
+}
 
 // Star / unstar a possible championship event (planning only)
 function toggleChampStar(ev) {
@@ -2474,8 +2501,8 @@ function renderTopTimes() {
 // ── MANUAL TIME ENTRY ─────────────────────────────────────────────────────
 function populateManualDropdowns() {
   const ss = document.getElementById('manSwimmer');
-  const swimmers = Object.values(R.swimmers).filter(s => isActive(s)).sort((a,b)=>(a.last+a.first).localeCompare(b.last+b.first));
-  ss.innerHTML = '<option value="">— select —</option>' + swimmers.map(s=>`<option value="${s.id}">${esc(s.last)}, ${esc(s.first)}</option>`).join('');
+  const swimmers = Object.values(R.swimmers).filter(s => isActive(s) || classOf(s) === 'INC').sort((a,b)=>(a.last+a.first).localeCompare(b.last+b.first));
+  ss.innerHTML = '<option value="">— select —</option>' + swimmers.map(s=>`<option value="${s.id}">${esc(s.last)}, ${esc(s.first)}${classOf(s) === 'INC' ? ' (incoming)' : ''}</option>`).join('');
   const se = document.getElementById('manEvent');
   se.innerHTML = '<option value="">— select —</option>' + EVENTS_IND.map(e=>`<option value="${esc(e)}">${esc(e)}</option>`).join('');
 }
