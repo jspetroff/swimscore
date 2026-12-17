@@ -5393,7 +5393,7 @@ function renderRecruits() {
     .sort((a, b) => (a.r.gender || '').localeCompare(b.r.gender || '') || (a.r.last || '').localeCompare(b.r.last || '') || (a.r.first || '').localeCompare(b.r.first || ''));
   const ck = (i, k, on) => `<input type="checkbox" style="width:auto" ${on ? 'checked' : ''} onchange="recToggle(${i},'${k}',this.checked)">`;
   const best = r => Object.entries(r.times || {}).filter(([, t]) => t && t.lbt).sort((a, b) => EVENTS_IND.indexOf(a[0]) - EVENTS_IND.indexOf(b[0]))
-    .slice(0, 4).map(([ev, t]) => `<span style="white-space:nowrap">${esc(ev)} <b class="ttime">${esc(t.lbt)}</b></span>`).join(' · ');
+    .map(([ev, t]) => `<span style="white-space:nowrap">${esc(ev)} <b class="ttime">${esc(t.lbt)}</b></span>`).join(' · ');
   document.getElementById('recList').innerHTML = list.length ? list.map(({ r, i }) => { const m = r.ms || {}, ph = recPhone(r.cell);
     return `<tr${r.committed || m.off ? ' style="opacity:.55"' : ''}>
       <td style="white-space:nowrap"><b>${esc(recName(r))}</b>${r.diver ? ' (D)' : ''} <span class="badge ${r.gender === 'W' ? 'bfr' : 'bbk'}">${r.gender === 'W' ? 'W' : 'M'}</span>${r.committed ? ' <span class="badge by1">COMMITTED</span>' : m.off ? ' <span class="badge">OFF BOARD</span>' : ''}</td>
@@ -5403,7 +5403,7 @@ function renderRecruits() {
       <td style="font-variant-numeric:tabular-nums">${m.llSub ? fmtShort(m.llSub) : ''}</td><td>${ck(i, 'llOk', m.llOk)}</td>
       <td style="font-variant-numeric:tabular-nums">${m.visited ? fmtShort(m.visited) : ''}</td><td>${recDocCell(i, m)}</td>
       <td style="font-variant-numeric:tabular-nums;white-space:nowrap">${m.applied ? fmtShort(m.applied) : ''}${m.round ? ' ' + esc(m.round) : ''}</td>
-      <td style="font-size:.74rem">${best(r)}</td>
+      <td style="font-size:.74rem;min-width:220px;line-height:1.5">${best(r)}</td>
       <td style="max-width:200px;font-size:.74rem;color:var(--text-dim);white-space:pre-wrap">${esc((r.notes || '').split('\n')[0])}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn bsm" onclick="recOpen(${i})">Edit</button> <button class="btn bsm" onclick="recMagnet(${i})" title="Make or update their board tag">Magnet</button>${r.committed ? '' : ` <button class="btn bsm" onclick="recCommit(${i},this)" title="Add to the Roster as incoming">Committed</button>`}</td></tr>`; }).join('')
     : `<tr><td colspan="13" style="color:var(--text-dim)">${recsArr().length ? 'No recruits match.' : 'No recruits yet. Add your 4-star recruits from Teamworks.'}</td></tr>`;
