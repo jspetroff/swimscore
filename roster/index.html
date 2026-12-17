@@ -265,6 +265,7 @@ hr{border:none;border-top:1px solid var(--border);margin:1.25rem 0;}
 .rectimes input{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
 .recms{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.45rem .9rem;margin:.4rem 0 .8rem;font-size:.78rem;}
 .recms label{margin:0;} .recms input[type=date]{width:auto;padding:.2rem .35rem;}
+#clubList{align-items:start;} #clubList .card{margin:0;}
 .reccall{color:var(--gold);text-decoration:none;white-space:nowrap;font-family:var(--fm);}
 .rtime{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
 .pocket{width:1027px;height:786px;display:flex;align-items:center;justify-content:center;background:#fff;}
@@ -668,16 +669,22 @@ new ResizeObserver(function(){document.documentElement.style.setProperty('--tfh'
   <div class="sec-hdr">
     <h3>Recruits</h3>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
-      <div class="fbar" style="margin:0" id="recGenderBar"></div>
-      <label class="check-item" style="margin:0;font-size:.78rem"><input type="checkbox" id="recShowAll" onchange="renderRecruits()"> Show committed &amp; off board</label>
-      <button class="btn bsm bprimary" onclick="recOpen(null)">+ Add recruit</button>
+      <div class="fbar" style="margin:0" id="recViewBar"></div>
+      <span id="recOnly" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+        <div class="fbar" style="margin:0" id="recGenderBar"></div>
+        <label class="check-item" style="margin:0;font-size:.78rem"><input type="checkbox" id="recShowAll" onchange="renderRecruits()"> Show committed &amp; off board</label>
+        <button class="btn bsm bprimary" onclick="recOpen(null)">+ Add recruit</button></span>
+      <span id="clubOnly" style="display:none"><button class="btn bsm bprimary" onclick="clubOpen(null)">+ Add club</button></span>
     </div>
   </div>
   <p style="font-size:.78rem;color:var(--text-dim);margin:-.25rem 0 .75rem">4-star recruits from Teamworks. Tick milestones in any order. <b>Committed</b> adds them to the Roster as incoming with their times; <b>Magnet</b> makes or updates their board tag. Calls from here aren't logged in Teamworks.</p>
   <div id="recStatus"></div>
   <div class="card" id="recForm" style="display:none"></div>
-  <div class="card"><div style="overflow-x:auto"><table class="tbl">
-    <thead><tr><th>Name</th><th>HS</th><th>Hometown</th><th>Cell</th><th>LL pre-read</th><th>LL ✓</th><th>Visited</th><th>Docs</th><th>Applied</th><th>Best times</th><th>Notes</th><th></th></tr></thead>
+  <div class="card" id="clubForm" style="display:none"></div>
+  <div id="clubList" class="cgrid" style="display:none"></div>
+  <datalist id="rcClubList"></datalist>
+  <div class="card" id="recTable"><div style="overflow-x:auto"><table class="tbl">
+    <thead><tr><th>Name</th><th>HS</th><th>Hometown</th><th>Club</th><th>Cell</th><th>LL pre-read</th><th>LL ✓</th><th>Visited</th><th>Docs</th><th>Applied</th><th>Best times</th><th>Notes</th><th></th></tr></thead>
     <tbody id="recList"></tbody>
   </table></div></div>
 </div>
@@ -5343,7 +5350,7 @@ window.addEventListener('afterprint', () => document.body.classList.remove('ptag
 //   committed (date), sid (roster id once committed) }
 // Milestones are independent; committing adds them to the Roster as incoming (grad year = HS class + 4).
 // Calls placed from here aren't logged in Teamworks.
-let _rec = { g: 'all', edit: null };
+let _rec = { g: 'all', edit: null, view: 'recruits' };
 function recsArr() { if (!Array.isArray(R.recruits)) R.recruits = []; return R.recruits; }
 const recName = r => `${r.first || ''} ${r.last || ''}`.trim();
 const recEvents = r => r.diver ? ['1m Springboard', '3m Springboard'] : SC_EVENTS.filter(e => e !== '1000 FS');
@@ -5358,8 +5365,28 @@ function recTime(ev, raw) {   // '' → null; not a time → false; otherwise no
   return sec > 0 && /^(\d{1,2}:)?\d{1,2}(\.\d{1,2})?$/.test(raw) ? secToTime(sec) : false;
 }
 function recMsg(html, type) { document.getElementById('recStatus').innerHTML = html ? `<div class="st ${type || 'stok'}">${html}</div>` : ''; }
+// recruits view vs clubs view
+function renderRecruitsFrame() {
+  const clubs = _rec.view === 'clubs';
+  document.getElementById('recViewBar').innerHTML = [['recruits', 'Recruits'], ['clubs', 'Clubs']].map(([v, l]) => `<div class="fpill ${_rec.view === v ? 'act' : ''}" onclick="recView('${v}')">${l}</div>`).join('');
+  document.getElementById('recOnly').style.display = clubs ? 'none' : 'flex';
+  document.getElementById('clubOnly').style.display = clubs ? 'inline' : 'none';
+  document.getElementById('recTable').style.display = clubs ? 'none' : '';
+  document.getElementById('clubList').style.display = clubs ? '' : 'none';
+  if (clubs) { if (document.getElementById('recForm').innerHTML) recClose(); }
+  else if (document.getElementById('clubForm').innerHTML) clubClose();
+}
+// recruits saved with a club as plain text get linked to (or create) that club
+function recLinkClubs() {
+  let changed = false;
+  recsArr().forEach(r => { if (r.club && !(r.clubId && clubById(r.clubId))) { const c = clubFor(r.club); r.clubId = c.id; r.club = c.name; changed = true; } });
+  if (changed) save();
+}
 function renderRecruits() {
   const bar = document.getElementById('recGenderBar'); if (!bar) return;
+  recLinkClubs(); renderRecruitsFrame();
+  document.getElementById('rcClubList').innerHTML = clubsArr().map(c => `<option value="${esc(c.name)}">`).join('');
+  if (_rec.view === 'clubs') { renderClubs(); return; }
   bar.innerHTML = [['all', 'All'], ['W', 'Women'], ['M', 'Men']].map(([v, l]) => `<div class="fpill ${_rec.g === v ? 'act' : ''}" onclick="_rec.g='${v}';renderRecruits()">${l}</div>`).join('');
   const all = document.getElementById('recShowAll').checked;
   const list = recsArr().map((r, i) => ({ r, i })).filter(({ r }) => (_rec.g === 'all' || r.gender === _rec.g) && (all || (!r.committed && !(r.ms || {}).off)))
@@ -5371,6 +5398,7 @@ function renderRecruits() {
     return `<tr${r.committed || m.off ? ' style="opacity:.55"' : ''}>
       <td style="white-space:nowrap"><b>${esc(recName(r))}</b>${r.diver ? ' (D)' : ''} <span class="badge ${r.gender === 'W' ? 'bfr' : 'bbk'}">${r.gender === 'W' ? 'W' : 'M'}</span>${r.committed ? ' <span class="badge by1">COMMITTED</span>' : m.off ? ' <span class="badge">OFF BOARD</span>' : ''}</td>
       <td>${esc(r.hs || '')}</td><td style="font-size:.78rem">${esc(r.town || '')}</td>
+      <td style="font-size:.78rem">${r.clubId ? `<a href="#" onclick="recView('clubs');return false" style="color:inherit">${esc(recClubName(r))}</a>` : esc(r.club || '')}</td>
       <td>${r.cell ? `<a class="reccall" href="tel:${esc(ph.tel)}">&#9742; ${esc(ph.show)}</a>` : ''}</td>
       <td style="font-variant-numeric:tabular-nums">${m.llSub ? fmtShort(m.llSub) : ''}</td><td>${ck(i, 'llOk', m.llOk)}</td>
       <td style="font-variant-numeric:tabular-nums">${m.visited ? fmtShort(m.visited) : ''}</td><td>${ck(i, 'docs', m.docs)}</td>
@@ -5378,20 +5406,21 @@ function renderRecruits() {
       <td style="font-size:.74rem">${best(r)}</td>
       <td style="max-width:200px;font-size:.74rem;color:var(--text-dim);white-space:pre-wrap">${esc((r.notes || '').split('\n')[0])}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn bsm" onclick="recOpen(${i})">Edit</button> <button class="btn bsm" onclick="recMagnet(${i})" title="Make or update their board tag">Magnet</button>${r.committed ? '' : ` <button class="btn bsm" onclick="recCommit(${i},this)" title="Add to the Roster as incoming">Committed</button>`}</td></tr>`; }).join('')
-    : `<tr><td colspan="12" style="color:var(--text-dim)">${recsArr().length ? 'No recruits match.' : 'No recruits yet. Add your 4-star recruits from Teamworks.'}</td></tr>`;
+    : `<tr><td colspan="13" style="color:var(--text-dim)">${recsArr().length ? 'No recruits match.' : 'No recruits yet. Add your 4-star recruits from Teamworks.'}</td></tr>`;
 }
 function recToggle(i, k, on) { const r = recsArr()[i]; if (!r) return; r.ms = r.ms || {}; r.ms[k] = on; recSyncTag(r); save(); renderRecruits(); }
 function recTimeBox(ev, val) { return `<label>${esc(ev)} <span><input type="text" data-ev="${esc(ev)}" value="${esc(val || '')}" placeholder="—" title="Best time (e.g. 1:48.09 or 23.45)"></span></label>`; }
 function recOpen(i) {
   const r = i == null ? { gender: _rec.g === 'M' ? 'M' : 'W', hs: String(seasonEndYear()), times: {}, ms: {} } : recsArr()[i];
   if (!r) return;
+  if (_rec.view === 'clubs') { _rec.view = 'recruits'; renderRecruits(); }
   _rec.edit = i;
   const m = r.ms || {}, v = x => esc(x == null ? '' : x);
   const f = document.getElementById('recForm');
   f.innerHTML = `<div class="ct">${i == null ? 'New recruit' : 'Edit ' + esc(recName(r))}</div><div class="recf">
     <div class="frow f3"><div><label>First</label><input id="rcFirst" value="${v(r.first)}"></div><div><label>Last</label><input id="rcLast" value="${v(r.last)}"></div>
       <div><label>Gender</label><select id="rcGender"><option value="W" ${r.gender !== 'M' ? 'selected' : ''}>Women</option><option value="M" ${r.gender === 'M' ? 'selected' : ''}>Men</option></select></div></div>
-    <div class="frow f3"><div><label>HS class</label><input id="rcHs" inputmode="numeric" value="${v(r.hs)}" placeholder="2027"></div><div><label>Hometown</label><input id="rcTown" value="${v(r.town)}" placeholder="City, ST"></div><div><label>Club</label><input id="rcClub" value="${v(r.club)}"></div></div>
+    <div class="frow f3"><div><label>HS class</label><input id="rcHs" inputmode="numeric" value="${v(r.hs)}" placeholder="2027"></div><div><label>Hometown</label><input id="rcTown" value="${v(r.town)}" placeholder="City, ST"></div><div><label>Club</label><input id="rcClub" list="rcClubList" value="${v(recClubName(r))}" placeholder="Pick or type a new club"></div></div>
     <div class="frow f3"><div><label>Cell</label><input id="rcCell" type="tel" value="${v(r.cell)}" placeholder="(404) 555-0123"></div><div><label>&nbsp;</label><label class="check-item" style="margin:0"><input type="checkbox" id="rcDiver" ${r.diver ? 'checked' : ''} onchange="recDiverSwap()"> Diver</label></div><div></div></div>
     <div class="ct" style="margin-top:.4rem">Milestones (any order)</div>
     <div class="recms">
@@ -5431,9 +5460,11 @@ function recSave() {
   const old = _rec.edit == null ? null : recsArr()[_rec.edit];
   const r = Object.assign(old || { id: 'rc_' + Date.now().toString(36) }, {
     first, last, gender: g('rcGender').value, diver: g('rcDiver').checked, hs: g('rcHs').value.trim(), town: g('rcTown').value.trim(),
-    club: g('rcClub').value.trim(), cell: g('rcCell').value.trim(), notes: g('rcNotes').value.trim(), times,
+    cell: g('rcCell').value.trim(), notes: g('rcNotes').value.trim(), times,
     ms: { llSub: g('rcLlSub').value, llOk: g('rcLlOk').checked, visited: g('rcVisited').value, docs: g('rcDocs').checked,
           applied: g('rcApplied').value, round: g('rcRound').value, off: g('rcOff').checked } });
+  const c = clubFor(g('rcClub').value);
+  if (c) { r.clubId = c.id; r.club = c.name; } else { delete r.clubId; r.club = ''; }
   if (!old) recsArr().push(r);
   recSyncTag(r); save(); recClose(); renderRecruits();
   recMsg(`${old ? 'Saved' : 'Added'} ${esc(recName(r))}.`);
@@ -5475,6 +5506,87 @@ function recCommit(i, btn) {
   recMsg(`${esc(recName(r))} is on the Roster as incoming (class of ${R.swimmers[sid].gradYear}), with their times.`);
 }
 
+
+// ── CLUBS (on the Recruits tab) ─────────────────────────────────────────────────────────
+// R.clubs: { id, name, city, notes, coaches: [{ name, role, cell, email }] }. A recruit links by clubId;
+// typing a new club name on a recruit creates the club. Renaming a club renames it for its recruits.
+function clubsArr() { if (!Array.isArray(R.clubs)) R.clubs = []; return R.clubs; }
+const clubById = id => clubsArr().find(c => c.id === id);
+const clubByName = n => { const k = String(n || '').trim().toLowerCase(); return k ? clubsArr().find(c => c.name.toLowerCase() === k) : null; };
+const recClubName = r => { const c = r.clubId && clubById(r.clubId); return c ? c.name : (r.club || ''); };
+function clubFor(name) {   // the club for a typed name, created if new
+  const n = String(name || '').trim(); if (!n) return null;
+  let c = clubByName(n);
+  if (!c) { c = { id: 'cl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: n, city: '', notes: '', coaches: [] }; clubsArr().push(c); }
+  return c;
+}
+let _club = { edit: null };
+function recView(v) { _rec.view = v; renderRecruits(); }
+function renderClubs() {
+  const box = document.getElementById('clubList'); if (!box) return;
+  const recs = recsArr();
+  const cl = clubsArr().slice().sort((a, b) => a.name.localeCompare(b.name));
+  box.innerHTML = cl.length ? cl.map(c => {
+    const i = clubsArr().indexOf(c), mine = recs.filter(r => r.clubId === c.id);
+    const coaches = (c.coaches || []).filter(x => x.name || x.cell || x.email);
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap">
+        <div><b style="font-size:.95rem">${esc(c.name)}</b>${c.city ? ` <span style="color:var(--text-dim);font-size:.78rem">${esc(c.city)}</span>` : ''}</div>
+        <button class="btn bsm" onclick="clubOpen(${i})">Edit</button></div>
+      ${coaches.length ? `<table class="tbl" style="margin-top:.5rem"><tbody>${coaches.map(x => { const ph = recPhone(x.cell);
+        return `<tr><td><b>${esc(x.name || '')}</b>${x.role ? ` <span style="color:var(--text-dim);font-size:.75rem">${esc(x.role)}</span>` : ''}</td>
+          <td>${x.cell ? `<a class="reccall" href="tel:${esc(ph.tel)}">&#9742; ${esc(ph.show)}</a>` : ''}</td>
+          <td>${x.email ? `<a class="reccall" href="mailto:${esc(x.email)}">&#9993; ${esc(x.email)}</a>` : ''}</td></tr>`; }).join('')}</tbody></table>`
+        : '<div style="font-size:.78rem;color:var(--text-dim);margin-top:.4rem">No coaches yet. Edit to add them.</div>'}
+      <div style="font-size:.78rem;margin-top:.5rem"><span style="color:var(--text-dim)">Recruits:</span> ${mine.length ? mine.map(r => `<a href="#" onclick="recOpen(${recs.indexOf(r)});return false" style="color:var(--gold)">${esc(recName(r))}</a>${r.committed ? ' (committed)' : (r.ms || {}).off ? ' (off board)' : ''}`).join(', ') : '<span style="color:var(--text-dim)">none</span>'}</div>
+      ${c.notes ? `<div style="font-size:.75rem;color:var(--text-dim);margin-top:.35rem;white-space:pre-wrap">${esc(c.notes)}</div>` : ''}
+    </div>`; }).join('')
+    : '<div class="card" style="color:var(--text-dim);font-size:.82rem">No clubs yet. Add one here, or type a club name on a recruit and it\'s added.</div>';
+}
+function clubCoachRow(x) {
+  x = x || {};
+  return `<div class="frow f4 clubcoach" style="margin-bottom:.4rem">
+    <div><input data-k="name" value="${esc(x.name || '')}" placeholder="Coach name"></div>
+    <div><input data-k="role" value="${esc(x.role || '')}" placeholder="Role (head, age group…)"></div>
+    <div><input data-k="cell" type="tel" value="${esc(x.cell || '')}" placeholder="Cell"></div>
+    <div><input data-k="email" type="email" value="${esc(x.email || '')}" placeholder="Email"></div></div>`;
+}
+function clubOpen(i) {
+  const c = i == null ? { name: '', city: '', notes: '', coaches: [] } : clubsArr()[i]; if (!c) return;
+  _club.edit = i; _rec.view = 'clubs';
+  const f = document.getElementById('clubForm');
+  f.innerHTML = `<div class="ct">${i == null ? 'New club' : 'Edit ' + esc(c.name)}</div>
+    <div class="frow f2" style="margin-bottom:.6rem"><div><label>Club</label><input id="clName" value="${esc(c.name)}" placeholder="e.g. SwimAtlanta"></div><div><label>City</label><input id="clCity" value="${esc(c.city || '')}" placeholder="City, ST"></div></div>
+    <div class="ct">Coaches</div><div id="clCoaches">${(c.coaches && c.coaches.length ? c.coaches : [{}]).map(clubCoachRow).join('')}</div>
+    <button class="btn bsm" onclick="document.getElementById('clCoaches').insertAdjacentHTML('beforeend', clubCoachRow())" style="margin-bottom:.6rem">+ Coach</button>
+    <div class="frow"><div><label>Notes</label><textarea id="clNotes" rows="2">${esc(c.notes || '')}</textarea></div></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn bprimary" onclick="clubSave()">${i == null ? 'Add club' : 'Save'}</button><button class="btn" onclick="clubClose()">Cancel</button>
+      ${i == null ? '' : `<button class="btn bdanger" style="margin-left:auto" onclick="clubDelete(${i},this)">Delete</button>`}</div>`;
+  f.style.display = 'block'; recMsg('');
+  renderRecruitsFrame();
+  f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function clubClose() { _club.edit = null; const f = document.getElementById('clubForm'); f.style.display = 'none'; f.innerHTML = ''; }
+function clubSave() {
+  const name = document.getElementById('clName').value.trim();
+  if (!name) { recMsg('The club needs a name.', 'sterr'); return; }
+  const old = _club.edit == null ? null : clubsArr()[_club.edit], dup = clubByName(name);
+  if (dup && dup !== old) { recMsg(`${esc(dup.name)} is already a club.`, 'sterr'); return; }
+  const coaches = [...document.querySelectorAll('#clCoaches .clubcoach')].map(row => {
+    const o = {}; row.querySelectorAll('input').forEach(x => o[x.dataset.k] = x.value.trim()); return o;
+  }).filter(x => x.name || x.cell || x.email);
+  const c = Object.assign(old || { id: 'cl_' + Date.now().toString(36) }, { name, city: document.getElementById('clCity').value.trim(), notes: document.getElementById('clNotes').value.trim(), coaches });
+  if (!old) clubsArr().push(c);
+  recsArr().forEach(r => { if (r.clubId === c.id) r.club = c.name; });
+  save(); clubClose(); renderRecruits(); recMsg(`${old ? 'Saved' : 'Added'} ${esc(c.name)}.`);
+}
+function clubDelete(i, btn) {
+  if (!btn.dataset.armed) { btn.dataset.armed = 1; btn.textContent = 'Confirm delete'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Delete'; } }, 3000); return; }
+  const c = clubsArr()[i]; if (!c) return;
+  recsArr().forEach(r => { if (r.clubId === c.id) { delete r.clubId; r.club = c.name; } });   // recruits keep the name as text
+  clubsArr().splice(i, 1); save(); clubClose(); renderRecruits(); recMsg(`Deleted ${esc(c.name)}. Its recruits keep the club name.`, 'stinfo');
+}
+
 // ── RENDER ALL ─────────────────────────────────────────────────────────────
 function renderAll() {
   if (ensureState()) save();   // grad years filled in from old class labels
@@ -5485,7 +5597,7 @@ function renderAll() {
   updateMeta();
   if (document.getElementById('tab-toptimes').classList.contains('act')) renderTopTimes();
   const rt = document.getElementById('tab-recruits');
-  if (rt && rt.classList.contains('act') && !document.getElementById('recForm').innerHTML) renderRecruits();
+  if (rt && rt.classList.contains('act') && !document.getElementById('recForm').innerHTML && !document.getElementById('clubForm').innerHTML) renderRecruits();
   // lineup: pick up changes saved from another computer, but never while someone is typing in it
   const lu = document.getElementById('tab-lineup');
   if (lu && lu.classList.contains('act') && !(document.activeElement && lu.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName))) renderLineup();
