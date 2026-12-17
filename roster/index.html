@@ -5383,7 +5383,7 @@ function renderRecruits() {
 function recToggle(i, k, on) { const r = recsArr()[i]; if (!r) return; r.ms = r.ms || {}; r.ms[k] = on; recSyncTag(r); save(); renderRecruits(); }
 function recTimeBox(ev, val) { return `<label>${esc(ev)} <span><input type="text" data-ev="${esc(ev)}" value="${esc(val || '')}" placeholder="—" title="Best time (e.g. 1:48.09 or 23.45)"></span></label>`; }
 function recOpen(i) {
-  const r = i == null ? { gender: _rec.g === 'M' ? 'M' : 'W', hs: String(seasonEndYear() + 1), times: {}, ms: {} } : recsArr()[i];
+  const r = i == null ? { gender: _rec.g === 'M' ? 'M' : 'W', hs: String(seasonEndYear()), times: {}, ms: {} } : recsArr()[i];
   if (!r) return;
   _rec.edit = i;
   const m = r.ms || {}, v = x => esc(x == null ? '' : x);
