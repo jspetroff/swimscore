@@ -260,11 +260,18 @@ hr{border:none;border-top:1px solid var(--border);margin:1.25rem 0;}
 .cspage.pkm .cstabs{gap:4px;} .cspage.pkm .csnw{min-width:auto;}
 .cspage.pkm .csn,.cspage.pkm .csn tr.top td{border-width:1px;}
 .recf .frow{margin-bottom:.6rem;}
+.recrow{cursor:pointer;} .recrow.recopen td{border-bottom:none;}
+.recdetail td{padding:.2rem .6rem .9rem;}
+.rectiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.4rem;}
+.rectile{display:flex;flex-direction:column;gap:.1rem;padding:.45rem .6rem;border:1px solid var(--border);border-radius:8px;background:var(--bg3);}
+.rectile span{font-size:.7rem;color:var(--text-dim);letter-spacing:.04em;} .rectile b{font-size:1.05rem;font-variant-numeric:tabular-nums;}
+.rectile.empty{opacity:.35;}
+.recnotes{margin-top:.6rem;font-size:.8rem;color:var(--text-dim);white-space:pre-wrap;}
 .rectimes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.35rem .75rem;margin:.4rem 0 .8rem;}
 .rectimes label{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.75rem;margin:0;}
 .rectimes input{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
 .recms{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.45rem .9rem;margin:.4rem 0 .8rem;font-size:.78rem;}
-.recms label{margin:0;} .recdocs summary{cursor:pointer;font-variant-numeric:tabular-nums;} .recdocs[open]{min-width:210px;} .recdocs label{display:flex;margin:.15rem 0;font-size:.74rem;white-space:nowrap;} .recms input[type=date]{width:auto;padding:.2rem .35rem;}
+.recms label{margin:0;} .recdocs summary{cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums;} .recdocs[open]{min-width:210px;} .recdocs label{display:flex;margin:.15rem 0;font-size:.74rem;white-space:nowrap;} .recms input[type=date]{width:auto;padding:.2rem .35rem;}
 #clubList{align-items:start;} #clubList .card{margin:0;}
 .reccall{color:var(--gold);text-decoration:none;white-space:nowrap;font-family:var(--fm);}
 .rtime{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
@@ -5350,7 +5357,7 @@ window.addEventListener('afterprint', () => document.body.classList.remove('ptag
 //   committed (date), sid (roster id once committed) }
 // Milestones are independent; committing adds them to the Roster as incoming (grad year = HS class + 4).
 // Calls placed from here aren't logged in Teamworks.
-let _rec = { g: 'all', edit: null, view: 'recruits' };
+let _rec = { g: 'all', edit: null, view: 'recruits', open: {} };
 function recsArr() { if (!Array.isArray(R.recruits)) R.recruits = []; return R.recruits; }
 const recName = r => `${r.first || ''} ${r.last || ''}`.trim();
 const recEvents = r => r.diver ? ['1m Springboard', '3m Springboard'] : SC_EVENTS.filter(e => e !== '1000 FS');
@@ -5395,7 +5402,7 @@ function renderRecruits() {
   const best = r => Object.entries(r.times || {}).filter(([, t]) => t && t.lbt).sort((a, b) => EVENTS_IND.indexOf(a[0]) - EVENTS_IND.indexOf(b[0]))
     .map(([ev, t]) => `<span style="white-space:nowrap">${esc(ev)} <b class="ttime">${esc(t.lbt)}</b></span>`).join(' · ');
   document.getElementById('recList').innerHTML = list.length ? list.map(({ r, i }) => { const m = r.ms || {}, ph = recPhone(r.cell);
-    return `<tr${r.committed || m.off ? ' style="opacity:.55"' : ''}>
+    return `<tr class="recrow${_rec.open[r.id] ? ' recopen' : ''}" onclick="recExpand(event,'${esc(r.id)}')" title="Click to show times"${r.committed || m.off ? ' style="opacity:.55"' : ''}>
       <td style="white-space:nowrap"><b>${esc(recName(r))}</b>${r.diver ? ' (D)' : ''} <span class="badge ${r.gender === 'W' ? 'bfr' : 'bbk'}">${r.gender === 'W' ? 'W' : 'M'}</span>${r.committed ? ' <span class="badge by1">COMMITTED</span>' : m.off ? ' <span class="badge">OFF BOARD</span>' : ''}</td>
       <td>${esc(r.hs || '')}</td><td style="font-size:.78rem">${esc(r.town || '')}</td>
       <td style="font-size:.78rem">${r.clubId ? `<a href="#" onclick="recView('clubs');return false" style="color:inherit">${esc(recClubName(r))}</a>` : esc(r.club || '')}</td>
@@ -5405,7 +5412,7 @@ function renderRecruits() {
       <td style="font-variant-numeric:tabular-nums;white-space:nowrap">${m.applied ? fmtShort(m.applied) : ''}${m.round ? ' ' + esc(m.round) : ''}</td>
       <td style="font-size:.74rem;min-width:220px;line-height:1.5">${best(r)}</td>
       <td style="max-width:200px;font-size:.74rem;color:var(--text-dim);white-space:pre-wrap">${esc((r.notes || '').split('\n')[0])}</td>
-      <td style="white-space:nowrap;text-align:right"><button class="btn bsm" onclick="recOpen(${i})">Edit</button> <button class="btn bsm" onclick="recMagnet(${i})" title="Make or update their board tag">Magnet</button>${r.committed ? '' : ` <button class="btn bsm" onclick="recCommit(${i},this)" title="Add to the Roster as incoming">Committed</button>`}</td></tr>`; }).join('')
+      <td style="white-space:nowrap;text-align:right"><button class="btn bsm" onclick="recOpen(${i})">Edit</button> <button class="btn bsm" onclick="recMagnet(${i})" title="Make or update their board tag">Magnet</button>${r.committed ? '' : ` <button class="btn bsm" onclick="recCommit(${i},this)" title="Add to the Roster as incoming">Committed</button>`}</td></tr>${_rec.open[r.id] ? recDetail(r) : ''}`; }).join('')
     : `<tr><td colspan="13" style="color:var(--text-dim)">${recsArr().length ? 'No recruits match.' : 'No recruits yet. Add your 4-star recruits from Teamworks.'}</td></tr>`;
 }
 const REC_DOCS = [['tr', 'Transcript with JR year grades'], ['test', 'SAT/ACT/AP scores'], ['prof', 'School Profile'], ['sched', 'Senior year schedule']];
@@ -5418,6 +5425,16 @@ function recDocToggle(i, k, on) { const r = recsArr()[i]; if (!r) return; r.ms =
 function recDocCell(i, m) {
   const d = recDocList(m), n = recDocsDone(m);
   return `<details class="recdocs"${_rec.docOpen === i ? ' open' : ''} ontoggle="_rec.docOpen=this.open?${i}:(_rec.docOpen===${i}?null:_rec.docOpen)"><summary${n === REC_DOCS.length ? ' style="color:var(--green)"' : ''}>${n}/${REC_DOCS.length}</summary>${REC_DOCS.map(([k, l]) => `<label class="check-item"><input type="checkbox" ${d[k] ? 'checked' : ''} onchange="recDocToggle(${i},'${k}',this.checked)"> ${l}</label>`).join('')}</details>`;
+}
+function recExpand(e, id) {   // clicking the row (not a box, link or button) shows or hides the recruit's times
+  if (e.target.closest('input,button,a,details,select,label')) return;
+  _rec.open[id] = !_rec.open[id]; renderRecruits();
+}
+function recDetail(r) {
+  const evs = recEvents(r), t = r.times || {}, extra = Object.keys(t).filter(ev => !evs.includes(ev) && t[ev] && t[ev].lbt);
+  const tiles = evs.concat(extra).filter(ev => (t[ev] || {}).lbt).map(ev => { const v = t[ev].lbt;
+    return `<div class="rectile${v ? '' : ' empty'}"><span>${esc(ev)}</span><b class="ttime">${v ? esc(v) : '—'}</b></div>`; }).join('');
+  return `<tr class="recdetail"><td colspan="13">${tiles ? `<div class="rectiles">${tiles}</div>` : '<div style="color:var(--text-dim);font-size:.8rem">No times yet. Edit to add them.</div>'}${r.notes ? `<div class="recnotes">${esc(r.notes)}</div>` : ''}</td></tr>`;
 }
 function recToggle(i, k, on) { const r = recsArr()[i]; if (!r) return; r.ms = r.ms || {}; r.ms[k] = on; recSyncTag(r); save(); renderRecruits(); }
 function recTimeBox(ev, val) { return `<label>${esc(ev)} <span><input type="text" data-ev="${esc(ev)}" value="${esc(val || '')}" placeholder="—" title="Best time (e.g. 1:48.09 or 23.45)"></span></label>`; }
