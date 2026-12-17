@@ -264,7 +264,7 @@ hr{border:none;border-top:1px solid var(--border);margin:1.25rem 0;}
 .rectimes label{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.75rem;margin:0;}
 .rectimes input{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
 .recms{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.45rem .9rem;margin:.4rem 0 .8rem;font-size:.78rem;}
-.recms label{margin:0;} .recms input[type=date]{width:auto;padding:.2rem .35rem;}
+.recms label{margin:0;} .recdocs summary{cursor:pointer;font-variant-numeric:tabular-nums;} .recdocs[open]{min-width:210px;} .recdocs label{display:flex;margin:.15rem 0;font-size:.74rem;white-space:nowrap;} .recms input[type=date]{width:auto;padding:.2rem .35rem;}
 #clubList{align-items:start;} #clubList .card{margin:0;}
 .reccall{color:var(--gold);text-decoration:none;white-space:nowrap;font-family:var(--fm);}
 .rtime{width:5.2rem;padding:.2rem .35rem;font-family:var(--fm);font-size:.78rem;text-align:right;}
@@ -5401,12 +5401,23 @@ function renderRecruits() {
       <td style="font-size:.78rem">${r.clubId ? `<a href="#" onclick="recView('clubs');return false" style="color:inherit">${esc(recClubName(r))}</a>` : esc(r.club || '')}</td>
       <td>${r.cell ? `<a class="reccall" href="tel:${esc(ph.tel)}">&#9742; ${esc(ph.show)}</a>` : ''}</td>
       <td style="font-variant-numeric:tabular-nums">${m.llSub ? fmtShort(m.llSub) : ''}</td><td>${ck(i, 'llOk', m.llOk)}</td>
-      <td style="font-variant-numeric:tabular-nums">${m.visited ? fmtShort(m.visited) : ''}</td><td>${ck(i, 'docs', m.docs)}</td>
+      <td style="font-variant-numeric:tabular-nums">${m.visited ? fmtShort(m.visited) : ''}</td><td>${recDocCell(i, m)}</td>
       <td style="font-variant-numeric:tabular-nums;white-space:nowrap">${m.applied ? fmtShort(m.applied) : ''}${m.round ? ' ' + esc(m.round) : ''}</td>
       <td style="font-size:.74rem">${best(r)}</td>
       <td style="max-width:200px;font-size:.74rem;color:var(--text-dim);white-space:pre-wrap">${esc((r.notes || '').split('\n')[0])}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn bsm" onclick="recOpen(${i})">Edit</button> <button class="btn bsm" onclick="recMagnet(${i})" title="Make or update their board tag">Magnet</button>${r.committed ? '' : ` <button class="btn bsm" onclick="recCommit(${i},this)" title="Add to the Roster as incoming">Committed</button>`}</td></tr>`; }).join('')
     : `<tr><td colspan="13" style="color:var(--text-dim)">${recsArr().length ? 'No recruits match.' : 'No recruits yet. Add your 4-star recruits from Teamworks.'}</td></tr>`;
+}
+const REC_DOCS = [['tr', 'Transcript with JR year grades'], ['test', 'SAT/ACT/AP scores'], ['prof', 'School Profile'], ['sched', 'Senior year schedule']];
+function recDocList(m) {   // older recruits only had one Documents box: treat a ticked one as all four in
+  m = m || {}; if (m.docList) return m.docList;
+  const o = {}; REC_DOCS.forEach(([k]) => o[k] = !!m.docs); return o;
+}
+function recDocsDone(m) { const d = recDocList(m); return REC_DOCS.filter(([k]) => d[k]).length; }
+function recDocToggle(i, k, on) { const r = recsArr()[i]; if (!r) return; r.ms = r.ms || {}; r.ms.docList = Object.assign(recDocList(r.ms), { [k]: on }); r.ms.docs = recDocsDone(r.ms) === REC_DOCS.length; recSyncTag(r); save(); renderRecruits(); }
+function recDocCell(i, m) {
+  const d = recDocList(m), n = recDocsDone(m);
+  return `<details class="recdocs"${_rec.docOpen === i ? ' open' : ''} ontoggle="_rec.docOpen=this.open?${i}:(_rec.docOpen===${i}?null:_rec.docOpen)"><summary${n === REC_DOCS.length ? ' style="color:var(--green)"' : ''}>${n}/${REC_DOCS.length}</summary>${REC_DOCS.map(([k, l]) => `<label class="check-item"><input type="checkbox" ${d[k] ? 'checked' : ''} onchange="recDocToggle(${i},'${k}',this.checked)"> ${l}</label>`).join('')}</details>`;
 }
 function recToggle(i, k, on) { const r = recsArr()[i]; if (!r) return; r.ms = r.ms || {}; r.ms[k] = on; recSyncTag(r); save(); renderRecruits(); }
 function recTimeBox(ev, val) { return `<label>${esc(ev)} <span><input type="text" data-ev="${esc(ev)}" value="${esc(val || '')}" placeholder="—" title="Best time (e.g. 1:48.09 or 23.45)"></span></label>`; }
@@ -5427,10 +5438,11 @@ function recOpen(i) {
       <label>LL pre-read submitted <input type="date" id="rcLlSub" value="${v(m.llSub)}"></label>
       <label class="check-item"><input type="checkbox" id="rcLlOk" ${m.llOk ? 'checked' : ''}> LL approved</label>
       <label>Visited <input type="date" id="rcVisited" value="${v(m.visited)}"></label>
-      <label class="check-item"><input type="checkbox" id="rcDocs" ${m.docs ? 'checked' : ''}> Documents</label>
       <label>Applied <input type="date" id="rcApplied" value="${v(m.applied)}"> <select id="rcRound" style="width:auto;padding:.2rem"><option value=""></option>${['ED1', 'ED2', 'RD'].map(x => `<option ${m.round === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="check-item"><input type="checkbox" id="rcOff" ${m.off ? 'checked' : ''}> Off board</label>
     </div>
+    <div class="ct">Documents</div>
+    <div class="recms" id="rcDocs">${(d => REC_DOCS.map(([k, l]) => `<label class="check-item"><input type="checkbox" data-doc="${k}" ${d[k] ? 'checked' : ''}> ${l}</label>`).join(''))(recDocList(m))}</div>
     <div class="ct">Best times</div>
     <div class="rectimes" id="rcTimes">${recEvents(r).map(ev => recTimeBox(ev, ((r.times || {})[ev] || {}).lbt)).join('')}</div>
     <div class="frow"><div><label>Notes</label><textarea id="rcNotes" rows="2">${v(r.notes)}</textarea></div></div>
@@ -5458,11 +5470,13 @@ function recSave() {
   });
   if (bad) { recMsg(`Check the ${esc(bad)} time. Use a time like 1:48.09 or 23.45.`, 'sterr'); return; }
   const old = _rec.edit == null ? null : recsArr()[_rec.edit];
+  const docList = {}; g('rcDocs').querySelectorAll('input').forEach(x => docList[x.dataset.doc] = x.checked);
   const r = Object.assign(old || { id: 'rc_' + Date.now().toString(36) }, {
     first, last, gender: g('rcGender').value, diver: g('rcDiver').checked, hs: g('rcHs').value.trim(), town: g('rcTown').value.trim(),
     cell: g('rcCell').value.trim(), notes: g('rcNotes').value.trim(), times,
-    ms: { llSub: g('rcLlSub').value, llOk: g('rcLlOk').checked, visited: g('rcVisited').value, docs: g('rcDocs').checked,
+    ms: { llSub: g('rcLlSub').value, llOk: g('rcLlOk').checked, visited: g('rcVisited').value, docList,
           applied: g('rcApplied').value, round: g('rcRound').value, off: g('rcOff').checked } });
+  r.ms.docs = recDocsDone(r.ms) === REC_DOCS.length;
   const c = clubFor(g('rcClub').value);
   if (c) { r.clubId = c.id; r.club = c.name; } else { delete r.clubId; r.club = ''; }
   if (!old) recsArr().push(r);
